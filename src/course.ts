@@ -99,9 +99,11 @@ export class Course {
     const index = this.count++;
     const last = this.previous;
     const intensity = Math.min(1, index / 62 + (this.hard ? .36 : 0));
+    const zone = index > 0 && index % 5 === 0;
     // Leave more distance after a jump so Super Jump can land before the next input.
-    const recovery = last && requiredMove(last.cells[last.safe]) === 'jump' ? 4 : 0;
-    const at = last ? last.at + 36 - intensity * 2 + recovery + Math.floor(this.rng() * 4) : 34 + Math.floor(this.rng() * 6);
+    const previousMove = last ? requiredMove(last.cells[last.safe]) : 'none';
+    const spacing = previousMove === 'jump' ? 40 : zone ? 38 : previousMove === 'slide' ? 36 : this.hard ? 28 : 30;
+    const at = last ? last.at + spacing - intensity * 2 + Math.floor(this.rng() * 4) : 27 + Math.floor(this.rng() * 5);
     const previousLane = last?.safe ?? 1;
     const neighbors = LANES.filter(lane => Math.abs(lane - previousLane) <= 1);
     const safe = neighbors[Math.floor(this.rng() * neighbors.length)];
@@ -118,7 +120,6 @@ export class Course {
       const other = LANES.find(lane => lane !== safe)!;
       cells[other] = cells[other] === 'wall' ? 'log' : 'wall';
     }
-    const zone = index > 0 && index % 5 === 0;
     const kind: PathKind = ['roof', 'vine', 'cache'][Math.floor(index / 5 + 2) % 3] as PathKind;
     const side = safe === 1 ? (this.rng() < .5 ? 0 : 2) : safe;
     const route: Branch | null = zone ? { start: at - 24, end: at + 7, lane: side, kind } : null;
@@ -136,11 +137,12 @@ export class Course {
       }
     }
     const row: Row = { at, cells, safe, items, route, checked: false };
-    if (!route && index % 6 !== 5) {
+    if (!route) {
       const sides = LANES.filter(lane => lane !== safe);
       const lane = sides[index % sides.length];
       cells[lane] = 'open';
       row.decks = [{ at, lane, kind:'crate' }, { at:at+8.6, lane, kind:'terrace' }];
+      if(index>0) row.decks.push({at:at+8.6,lane:sides.find(side=>side!==lane)!,kind:index%2?'crate':'terrace'});
       for (const deck of row.decks) {
         for(const shift of [-1.2, .4, 1.7]) {
           items.push({ at:deck.at+shift, lane, y:DECKS[deck.kind].height+.62, kind:'banana', taken:false });

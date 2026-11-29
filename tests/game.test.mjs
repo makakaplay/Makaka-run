@@ -34,12 +34,12 @@ test('the first kilometre includes denser encounters and all three new obstacle 
       obstacles+=row.cells.filter(cell=>cell!=='open').length+(row.decks?.length??0);
     }
   }
-  assert.ok(obstacles/16>=75);
+  assert.ok(obstacles/16>=95, `only ${obstacles/16} obstacles per kilometre`);
   for(const kind of ['barrel','beam','pillar']) assert.ok(kinds.has(kind),kind);
 });
 
 test('hardcore witness drives the real movement and collision engine beyond 2 km', () => {
-  for (let seed = 0; seed < 40; seed++) {
+  for (let seed = 0; seed < 100; seed++) {
     const run = new Run('hardcore', seed, {});
     const acted = new Set();
     while (run.distance < 2200 && !run.over) {
