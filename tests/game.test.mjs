@@ -84,6 +84,67 @@ test('route heights ease into and out of a side path', () => {
   assert.equal(laneHeight(40, laneX(2), [section]), 0);
 });
 
+test('descending onto an obstacle supports travel and a second jump from its top', () => {
+  const run = new Run('classic', 1, {});
+  addDeck(run,10);
+  run.input('jump');
+  for (let i=0; i<110 && !run.onDeck; i++) run.tick(1/120);
+  assert.equal(run.onDeck, true);
+  assert.equal(run.height, .95);
+  assert.equal(run.hits, 0);
+  const first = run.distance;
+  for(let i=0;i<5;i++) run.tick(1/120);
+  assert.ok(run.distance > first);
+  assert.equal(run.height, .95);
+  run.input('jump');
+  for(let i=0;i<24;i++) run.tick(1/120);
+  assert.ok(run.height > 2.25);
+  assert.equal(run.onDeck, false);
+});
+
+test('hitting the front of a deck triggers a collision and never lifts the player', () => {
+  const run = new Run('hardcore', 1, {});
+  addDeck(run,7);
+  for(let i=0;i<75 && !run.over;i++) run.tick(1/120);
+  assert.equal(run.reason,'crash');
+  assert.equal(run.height,0);
+  assert.equal(run.onDeck,false);
+});
+
+test('running off a deck edge preserves height before gravity pulls the player down', () => {
+  const run = new Run('classic', 1, {});
+  addDeck(run,10);
+  run.input('jump');
+  for(let i=0;i<115 && !run.onDeck;i++) run.tick(1/120);
+  assert.ok(run.onDeck);
+  for(let i=0;i<90 && run.onDeck;i++) run.tick(1/120);
+  assert.equal(run.onDeck,false);
+  assert.ok(run.height > .8);
+  for(let i=0;i<52;i++) run.tick(1/120);
+  assert.equal(run.height,0);
+});
+
+function addDeck(run, at) {
+  run.rows.unshift({at, cells:['open','open','open'], safe:1, items:[], route:null, checked:false,
+    decks:[{at,lane:1,kind:'crate'}]});
+}
+
+test('a jump from the crate and fast descent land on the higher platform', () => {
+  const run = new Run('classic', 1, {});
+  addDeck(run,10);
+  run.rows[0].decks.push({at:18.6,lane:1,kind:'terrace'});
+  run.input('jump');
+  for(let i=0;i<110&&!run.onDeck;i++) run.tick(1/120);
+  assert.ok(run.onDeck);
+  run.input('jump');
+  for(let i=0;i<41;i++) run.tick(1/120);
+  run.input('slide');
+  for(let i=0;i<35&&!run.onDeck;i++) run.tick(1/120);
+  assert.equal(run.onDeck,true);
+  assert.equal(run.height,1.8);
+  assert.equal(run.hits,0);
+});
+
 test('Time Attack ends at 120 seconds and Daily seed is stable across time zones', () => {
   const run = new Run('time', 3, {});
   for (let i = 0; i < 120 * 120; i++) {

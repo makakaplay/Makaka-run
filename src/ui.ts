@@ -76,7 +76,7 @@ export function syncHud(run:Run, showFps:boolean, fps:number) {
     put('objective',`${number(run.distance)} / ${number(run.objective.distance)} м${run.objective.gold?` · Золото ${run.gold}/${run.objective.gold}`:''}`);
   }
   const vine=run.routes.find(route=>route.kind==='vine'&&route.start-run.distance<20&&route.end>run.distance);
-  put('prompt',run.chase>0?'ПРЕСЛЕДОВАТЕЛЬ БЛИЗКО':vine?'ЛИАНА · ПРЫЖОК':run.elapsed<5?'Стрелки, WASD или свайпы':'');
+  put('prompt',run.chase>0?'ПРЕСЛЕДОВАТЕЛЬ БЛИЗКО':run.onDeck?'ПАРКУР · ПРЫЖОК ДАЛЬШЕ':vine?'ЛИАНА · ПРЫЖОК':run.elapsed<5?'Стрелки, WASD или свайпы':'');
   const effects=Object.entries(run.effects).map(([id,time])=>{
     const power=POWERS[id as keyof typeof POWERS];
     return `<span class="effect" style="--effect:${power.tint}" title="${power.name}">${icon(power.icon,19)} <b>${Math.ceil(time)} с</b></span>`;

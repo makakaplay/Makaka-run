@@ -1,5 +1,5 @@
-import { BOOSTS, Course, laneHeight, laneX } from './course.ts';
-import type { Boost, Branch, Hazard, Lane, Row } from './course.ts';
+import { BOOSTS, Course, DECKS, laneHeight, laneX } from './course.ts';
+import type { Boost, Branch, Deck, Hazard, Lane, Row } from './course.ts';
 import { POWERS } from './content.ts';
 import type { Mode } from './content.ts';
 
@@ -38,6 +38,7 @@ export class Run {
   bestCombo = 0;
   over = false;
   reason?: EndReason;
+  crashHazard?: Hazard;
   continued = false;
   activeBoost?: Boost;
   private jumpBuffer = 0;
@@ -45,6 +46,8 @@ export class Run {
   private pendingLane = 0;
   private shiftCooldown = 0;
   private usedVine = -1;
+  private standing?: Deck;
+  private deckContact?: Deck;
 
   constructor(mode: Mode, seed: number, upgrades: Partial<Record<Boost, number>>, hazards?: readonly Hazard[], objective?: Objective) {
     this.mode = mode;
@@ -56,6 +59,9 @@ export class Run {
 
   get ground() { return laneHeight(this.distance, this.x, this.routes); }
   get height() { return this.ground + Math.max(this.altitude, this.effects.wings ? 3.65 : 0); }
+  get onDeck() { return !!this.standing; }
+  get airborne() { return this.altitude > 0 && !this.standing; }
+  get shadowHeight() { return this.standing ? this.height : this.ground; }
   get multiplier() { return (1 + Math.min(4, Math.floor(this.combo / 3)) * .5) * (this.effects.double ? 2 : 1); }
 
   input(move: Move) {
@@ -66,7 +72,7 @@ export class Run {
       else this.pendingLane = direction;
     } else if (move === 'jump') {
       this.jumpBuffer = .16;
-    } else if (this.altitude > .05) {
+    } else if (this.airborne && this.altitude > .05) {
       this.velocity = Math.min(this.velocity, -16);
       this.swing = 0;
       this.slideOnLand = true;
@@ -99,7 +105,8 @@ export class Run {
       this.velocity = this.effects.spring ? 14 : 10.5;
       this.events.push('jump');
     }
-    this.altitude = .01;
+    this.standing = undefined;
+    this.altitude = Math.max(this.altitude, .01);
   }
 
   private fill() {
@@ -132,6 +139,7 @@ export class Run {
     if (this.mode !== 'relax' && (fatal || hazard === 'gap' || this.mode === 'hardcore' || this.chase > 0)) {
       this.over = true;
       this.reason = 'crash';
+      this.crashHazard = hazard;
       return;
     }
     this.stumble = .55;
@@ -189,6 +197,42 @@ export class Run {
     }
   }
 
+  private resolveDeck(dt:number) {
+    let deck:Deck|undefined;
+    search: for (const row of this.rows) {
+      if (!row.decks || this.distance < row.at - 3 || this.distance > row.at + 12) continue;
+      for (const part of row.decks) {
+        const { length, width } = DECKS[part.kind];
+        if (Math.abs(part.at-this.distance)>length/2 || Math.abs(laneX(part.lane)-this.x)>width/2) continue;
+        deck=part;
+        break search;
+      }
+    }
+    const previous = this.altitude;
+    if (this.standing !== deck || this.effects.wings) this.standing = undefined;
+    if (this.airborne) {
+      this.velocity -= (this.swing > 0 ? 13 : 24) * dt;
+      this.altitude += this.velocity * dt;
+      const top = deck ? DECKS[deck.kind].height : 0;
+      if (!this.effects.wings && deck && previous >= top && this.altitude <= top && this.velocity <= 0) {
+        this.standing = deck;
+        this.altitude = top;
+        this.trick();
+      }
+      if (this.standing || this.altitude <= 0) {
+        this.altitude = Math.max(0, this.altitude);
+        this.velocity = 0;
+        this.events.push('land');
+        if (this.slideOnLand) this.startSlide();
+        this.slideOnLand = false;
+      }
+    }
+    if (deck && this.deckContact !== deck && !this.standing && this.altitude < DECKS[deck.kind].height) {
+      this.hit('wall', true);
+    }
+    this.deckContact = deck;
+  }
+
   tick(step: number) {
     if (this.over) return;
     const dt = this.mode === 'time' ? Math.min(step, 120 - this.elapsed) : step;
@@ -204,19 +248,8 @@ export class Run {
       this.pendingLane = 0;
     }
     this.x += (laneX(this.lane) - this.x) * (1 - Math.exp(-15 * dt));
-    if (this.jumpBuffer > 0 && this.altitude === 0) this.launch();
+    if (this.jumpBuffer > 0 && !this.airborne) this.launch();
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
-    if (this.altitude > 0) {
-      this.velocity -= (this.swing > 0 ? 13 : 24) * dt;
-      this.altitude += this.velocity * dt;
-      if (this.altitude <= 0) {
-        this.altitude = 0;
-        this.velocity = 0;
-        this.events.push('land');
-        if (this.slideOnLand) this.startSlide();
-        this.slideOnLand = false;
-      }
-    }
     for (const boost of BOOSTS) {
       const remaining = this.effects[boost];
       if (remaining === undefined) continue;
@@ -232,6 +265,7 @@ export class Run {
     this.distance += this.speed * dt;
     this.score += this.speed * dt * 1.5 * this.multiplier;
     this.fill();
+    this.resolveDeck(dt);
     for (const row of this.rows) {
       if (!row.checked && this.distance >= row.at) {
         row.checked = true;

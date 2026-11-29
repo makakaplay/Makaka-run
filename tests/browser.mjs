@@ -93,6 +93,8 @@ try {
   await action(page, 'modes').click();
   await action(page, 'mode:hardcore').click();
   await action(page, 'play').click();
+  await page.locator('#app.ending').waitFor({timeout:40000});
+  assert.equal(await page.getByRole('heading', { name: 'Итоги забега' }).count(), 0);
   await page.getByRole('heading', { name: 'Итоги забега' }).waitFor({timeout:42000});
   await page.getByRole('button',{name:'В меню',exact:true}).click();
   await action(page, 'stats').click();

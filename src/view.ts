@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { laneHeight, laneX, random32 } from './course.ts';
-import type { Branch, Hazard, Row } from './course.ts';
+import { DECKS, laneHeight, laneX, random32 } from './course.ts';
+import type { Branch, Deck, Hazard, Row } from './course.ts';
 import { POWERS, SKINS, WORLDS } from './content.ts';
 import type { Skin, WorldId } from './content.ts';
 import { bananaGeometry, bananaMaterial, common, group, Macaque, mesh, paint } from './model.ts';
@@ -17,6 +17,26 @@ const SUN_DIRECTIONS = [
 const boostMaterial = Object.fromEntries(Object.entries(POWERS).map(([id,power]) =>
   [id,paint(Number('0x'+power.tint.slice(1)),.57,.18)]));
 const particlesMax = 170;
+
+function deckModel(kind:Deck['kind'], id:WorldId) {
+  const root=new T.Group();
+  const {width,height,length}=DECKS[kind];
+  const world=WORLDS[id];
+  const trim=paint(world.edge);
+  mesh(root,common.box,paint(world.ground),0,height*.43,0,width*.96,height*.86,length*.98);
+  mesh(root,common.box,trim,0,height-.10,0,width,.20,length);
+  for(const side of [-1,1]){
+    mesh(root,common.box,trim,side*width*.44,height*.42,0,.16,height*.83,length);
+    if(kind==='terrace'){
+      const panel=mesh(root,common.box,paint(world.accent,.22),side*.43,height*.45,length*.494,.34,.34,.08);
+      panel.rotation.z=Math.PI/4;
+    }
+  }
+  for(let i=0;i<6;i++){
+    mesh(root,common.box,paint(world.accent,.10),0,height-.011,length*(.46-i*.18),width*.84,.024,.045);
+  }
+  return root;
+}
 
 function shadowTexture() {
   const canvas = document.createElement('canvas');
@@ -173,6 +193,7 @@ export class View {
   private readonly templates: T.Group[] = [];
   private readonly hazardTemplates = new Map<Hazard,T.Group>();
   private readonly routeTemplates = new Map<string,T.Group>();
+  private readonly deckTemplates = new Map<Deck['kind'],T.Group>();
   private readonly rows = new Map<Row,{root:T.Group; items:T.Object3D[]}>();
   private readonly background = new T.Color();
   private readonly fog = new T.FogExp2(0x699570,.019);
@@ -292,6 +313,7 @@ export class View {
     this.pursuerSlot.clear(); this.pursuerSlot.add(pursuer(id));
     this.pursuerSlot.visible=false;
     this.hazardTemplates.clear();this.routeTemplates.clear();
+    this.deckTemplates.clear();
     this.reset();
   }
 
@@ -331,6 +353,12 @@ export class View {
 
   private createRow(row:Row) {
     const root=group(this.routeContainer);
+    for(const deck of row.decks??[]){
+      if(!this.deckTemplates.has(deck.kind)) this.deckTemplates.set(deck.kind,deckModel(deck.kind,this.worldId));
+      const model=this.deckTemplates.get(deck.kind)!.clone();
+      model.position.set(laneX(deck.lane),0,row.at-deck.at);
+      root.add(model);
+    }
     row.cells.forEach((hazard,ln)=>{
       if(hazard==='open') return;
       if(!this.hazardTemplates.has(hazard)) this.hazardTemplates.set(hazard,hazardModel(hazard,this.worldId));
@@ -440,7 +468,7 @@ export class View {
     this.sparks.geometry.attributes.position.needsUpdate=true;
   }
 
-  render(dt:number,run:Run|undefined,menu:boolean,trail:boolean,frameSeconds:number) {
+  render(dt:number,run:Run|undefined,menu:boolean,trail:boolean,frameSeconds:number,crash?:number) {
     const tall=this.camera.aspect<.94;
     this.time+=dt;
     this.frameCount++;
@@ -487,10 +515,10 @@ export class View {
       hero.position.set(run.x,this.modelY,0);
       hero.rotation.set(0,Math.PI+shift*.135,0);
       this.land=Math.max(0,this.land-dt); this.trick=Math.max(0,this.trick-dt);
-      const pose=run.over?'crash':run.swing?'swing':run.slide?'slide':run.altitude>.06||run.effects.wings?'jump':
-        run.stumble?'stumble':this.land?'land':this.trick||run.ground>.7?'parkour':run.effects.rush?'rush':'run';
+      const pose=run.over?'crash':run.swing?'swing':run.slide?'slide':run.airborne||run.effects.wings?'jump':
+        run.stumble?'stumble':this.land?'land':this.trick||run.onDeck||run.ground>.7?'parkour':run.effects.rush?'rush':'run';
       this.mascot.animate(pose,dt,shift);
-      this.shadow.position.set(run.x,run.ground+.028,0);
+      this.shadow.position.set(run.x,run.shadowHeight+.028,0);
       this.shadow.scale.setScalar(1+run.altitude*.14);
       this.hitFlash=Math.max(0,this.hitFlash-dt);
       const shake=this.settings.motion ? this.hitFlash*.29*Math.sin(this.time*99):0;
@@ -515,11 +543,29 @@ export class View {
       this.key.position.lerp(new T.Vector3(...SUN_DIRECTIONS[palette]),dt*.45);
       this.key.intensity=T.MathUtils.lerp(this.key.intensity,palette===2?1.48:2.41,dt*.6);
       this.background.lerp(new T.Color(world.sky).multiplyScalar(palette===2?.67:1),dt*.38);
+      if(crash!==undefined){
+        const gap=run.crashHazard==='gap';
+        const rise=Math.sin(Math.PI*Math.min(1,crash*1.5))*.66;
+        const settle=T.MathUtils.smoothstep(crash,.22,.80);
+        const slideOut=T.MathUtils.smoothstep(crash,0,.83);
+        const direction=run.x>1?-1:1;
+        hero.position.x+=direction*.83*slideOut;
+        hero.position.y+=gap?-2.6*settle:rise-.12*settle;
+        hero.position.z+=gap?-.9*slideOut:1.55*slideOut;
+        hero.rotation.set(gap?-.8*settle:-.54*settle,Math.PI*(1-.77*slideOut),direction*1.26*settle);
+        this.pursuerSlot.visible=!gap;
+        this.pursuerSlot.position.set(run.x-direction*.7,.1,4.9-3.1*slideOut);
+        this.camera.position.lerp(new T.Vector3(run.x+direction*2.7,2.87,5.65),slideOut*.79);
+        this.camera.lookAt(hero.position.x,Math.max(-.36,hero.position.y+.65),-.32);
+        this.targetFov=tall?55:44;
+        this.shadow.position.x=hero.position.x;
+        this.shadow.position.z=hero.position.z;
+      }
     }
     this.camera.fov=T.MathUtils.lerp(this.camera.fov,this.targetFov,blending);
     const targetFog=(this.worldId==='jungle'?.026:this.worldId==='neon'?.023:.017)+(this.quality<.8?.007:0);
     this.fog.density=T.MathUtils.lerp(this.fog.density,targetFog,dt*3);
-    this.heroLight.visible=menu;
+    this.heroLight.visible=menu||crash!==undefined;
     this.camera.updateProjectionMatrix();
     this.atmosphere(dt,menu ? 0 : run?.speed??0);
     this.renderer.render(this.scene,this.camera);

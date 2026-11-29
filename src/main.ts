@@ -15,8 +15,9 @@ import { buySkin, claimMission, dailyKey, dailySeed, finishRun, levelOf, loadSav
 import type { Settings } from './save.ts';
 
 type InstallEvent = Event & { prompt():Promise<void>; userChoice:Promise<{outcome:string}> };
-type Screen = 'menu' | 'running' | 'paused' | 'results';
+type Screen = 'menu' | 'running' | 'paused' | 'ending' | 'results';
 const STEP = 1/120;
+const CRASH_DURATION = 1.48;
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 const ui = document.querySelector<HTMLDivElement>('#ui')!;
@@ -74,6 +75,9 @@ function boot(view:View) {
 
   function renderUi(focus = false) {
     app.classList.toggle('running',screen!=='menu');
+    app.classList.toggle('ending',screen==='ending');
+    app.classList.toggle('crash-results',screen==='results'&&run?.reason==='crash');
+    app.classList.toggle('motion-effects',save.settings.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches);
     if(screen!=='running') app.classList.remove('boosting');
     const panelHtml=panel?overlay(panel,{save,mode,world,run,skinIndex,finalized,record,xp,
       availableFullscreen:!!(document.fullscreenEnabled||webkitApp.webkitRequestFullscreen),
@@ -121,13 +125,20 @@ function boot(view:View) {
 
   function end() {
     if(!run) return;
-    screen='results';panel='results';
+    const crash=run.reason==='crash';
     record=Math.floor(run.score)>save.records[run.mode];
     const eligible=run.reason==='crash'&&run.mode!=='hardcore'&&run.mode!=='daily'&&!run.continued&&save.wallet>=65;
     if(!eligible) finalize();
-    cinematic=save.settings.motion ? .42 : 0;
+    cinematic=crash&&save.settings.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches ? CRASH_DURATION : 0;
     view.setResult(record||run.reason==='win'||save.enabled.includes('celebration')?'record':'lose');
-    if(record){view.event('record',run,false);sound.effect('record');}
+    if(cinematic>0){screen='ending';renderUi();}
+    else showResults();
+  }
+
+  function showResults() {
+    if(!run) return;
+    screen='results';panel='results';
+    if(record&&run.reason!=='crash'){view.event('record',run,false);sound.effect('record');}
     renderUi(true);
   }
 
@@ -319,6 +330,7 @@ function boot(view:View) {
     if(event.code==='Escape') {
       if(screen==='running') pause();
       else if(screen==='paused') resume();
+      else if(screen==='ending') showResults();
       else if(screen==='results') toHome();
       else close();
       return;
@@ -375,7 +387,7 @@ function boot(view:View) {
       lastTime=performance.now();if(!frameId) frameId=requestAnimationFrame(loop);
     }
   });
-  window.addEventListener('pagehide',()=>{if(screen==='results') finalize();});
+  window.addEventListener('pagehide',()=>{if(screen==='ending'||screen==='results') finalize();});
   window.addEventListener('pageshow',event=>{if(event.persisted&&screen==='results') renderUi();});
   new ResizeObserver(()=>{
     if(resizeQueued) return;
@@ -400,14 +412,20 @@ function boot(view:View) {
       }
       run.events.length=0;
       footAt-=visualDelta;
-      if(footAt<=0&&run.height-run.ground<.06&&!run.slide) {sound.foot();footAt=.29-(run.speed-14)*.0035;}
+      if(footAt<=0&&run.height-run.shadowHeight<.06&&!run.slide) {sound.foot();footAt=.29-(run.speed-14)*.0035;}
       hudAt-=visualDelta;
       if(hudAt<=0){syncHud(run,save.settings.fps,view.fps);hudAt=.067;}
       if(run.over) end();
     }
     if(screen!=='paused'){
-      cinematic=Math.max(0,cinematic-visualDelta);
-      view.render(cinematic>0?visualDelta*.45:visualDelta,run,screen==='menu'||screen==='results'&&cinematic===0,save.enabled.includes('trail'),realDelta);
+      if(screen==='ending'){
+        cinematic=Math.max(0,cinematic-realDelta);
+        if(cinematic===0) showResults();
+      }
+      const crash=run?.reason==='crash';
+      const camera=crash&&save.settings.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? screen==='ending'?1-cinematic/CRASH_DURATION:1 : undefined;
+      view.render(screen==='ending'?visualDelta*.58:visualDelta,run,screen==='menu'||screen==='results'&&!crash,save.enabled.includes('trail'),realDelta,camera);
     }
     sound.step();
     if(!document.hidden) frameId=requestAnimationFrame(loop);

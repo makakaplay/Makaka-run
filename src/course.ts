@@ -3,6 +3,11 @@ export type Hazard = 'open' | 'wall' | 'log' | 'gate' | 'gap';
 export type Boost = 'magnet' | 'rush' | 'shield' | 'spring' | 'double' | 'wings' | 'fever';
 export type PathKind = 'roof' | 'vine' | 'cache';
 export type Branch = { start: number; end: number; lane: Lane; kind: PathKind };
+export const DECKS = {
+  crate: { height: .95, length: 4.8, width: 1.93 },
+  terrace: { height: 1.8, length: 5.4, width: 2.02 },
+} as const;
+export type Deck = { at: number; lane: Lane; kind: keyof typeof DECKS };
 export type Item = { lane: Lane; at: number; y: number; kind: 'banana' | 'gold' | Boost; taken: boolean };
 export type Row = {
   at: number;
@@ -11,6 +16,7 @@ export type Row = {
   items: Item[];
   route: Branch | null;
   checked: boolean;
+  decks?: Deck[];
 };
 
 export const LANES = [0, 1, 2] as const;
@@ -117,6 +123,17 @@ export class Course {
       }
     }
     const row: Row = { at, cells, safe, items, route, checked: false };
+    if (!route && index % 3 !== 1) {
+      const sides = LANES.filter(lane => lane !== safe);
+      const lane = sides[index % sides.length];
+      cells[lane] = 'open';
+      row.decks = [{ at, lane, kind:'crate' }, { at:at+8.6, lane, kind:'terrace' }];
+      for (const deck of row.decks) {
+        for(const shift of [-1.2, .4, 1.7]) {
+          items.push({ at:deck.at+shift, lane, y:DECKS[deck.kind].height+.62, kind:'banana', taken:false });
+        }
+      }
+    }
     if (!reachable(row, last).includes(safe)) {
       throw new Error('Course generated an unreachable witness lane');
     }
