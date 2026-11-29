@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   debug-apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,13 +21,21 @@ jobs:
         with:
           java-version: '21'
           distribution: temurin
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Check the runner Android SDK
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
       - run: npm ci
       - run: npm test
       - run: npm run build
       - run: npm run android:add
       - run: bash gradlew assembleDebug
         working-directory: android
+      - name: Verify APK signature and package ID
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.makakaplay.run'"
       - uses: actions/upload-artifact@v4
         with:
           name: makaka-run-android-debug
