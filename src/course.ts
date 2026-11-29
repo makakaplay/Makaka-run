@@ -1,0 +1,126 @@
+export type Lane = 0 | 1 | 2;
+export type Hazard = 'open' | 'wall' | 'log' | 'gate' | 'gap';
+export type Boost = 'magnet' | 'rush' | 'shield' | 'spring' | 'double' | 'wings' | 'fever';
+export type PathKind = 'roof' | 'vine' | 'cache';
+export type Branch = { start: number; end: number; lane: Lane; kind: PathKind };
+export type Item = { lane: Lane; at: number; y: number; kind: 'banana' | 'gold' | Boost; taken: boolean };
+export type Row = {
+  at: number;
+  cells: [Hazard, Hazard, Hazard];
+  safe: Lane;
+  items: Item[];
+  route: Branch | null;
+  checked: boolean;
+};
+
+export const LANES = [0, 1, 2] as const;
+export const BOOSTS = ['magnet', 'rush', 'shield', 'spring', 'double', 'wings', 'fever'] as const;
+export const MAX_SPEED = 38;
+export const LANE_WIDTH = 2.5;
+export const laneX = (lane: number) => (lane - 1) * LANE_WIDTH;
+
+export function random32(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(state ^ (state >>> 15), state | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function hash(text: string) {
+  let value = 2166136261;
+  for (const char of text) value = Math.imul(value ^ char.charCodeAt(0), 16777619);
+  return value >>> 0;
+}
+
+function ease(value: number) {
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
+}
+
+export function laneHeight(at: number, x: number, routes: readonly Branch[]) {
+  let y = 0;
+  for (const route of routes) {
+    if (at <= route.start || at >= route.end || route.kind !== 'roof') continue;
+    const across = ease(1 - Math.abs(x - laneX(route.lane)) / 1.15);
+    const ramp = ease(Math.min(at - route.start, route.end - at) / 9);
+    y = Math.max(y, 1.75 * across * ramp);
+  }
+  return y;
+}
+
+type CheckRow = Pick<Row, 'at' | 'cells'>;
+export function reachable(row: CheckRow, previous?: CheckRow & Pick<Row, 'safe'>) {
+  return LANES.filter(lane => {
+    const hazard = row.cells[lane];
+    if (hazard === 'wall') return false;
+    const time = previous ? (row.at - previous.at) / MAX_SPEED : row.at / MAX_SPEED;
+    const entry = previous?.safe ?? 1;
+    const reaction = .23 + .20 * Math.abs(entry - lane);
+    const recovery = previous && previous.cells[entry] !== 'open' ? .20 : 0;
+    const action = hazard === 'open' ? 0 : .22;
+    return time >= reaction + recovery + action;
+  });
+}
+
+const HAZARDS: readonly Hazard[] = ['wall', 'log', 'gate', 'gap'];
+
+export class Course {
+  private readonly rng: () => number;
+  private previous?: Row;
+  private count = 0;
+  private readonly hard: boolean;
+  private readonly preferred: readonly Hazard[];
+
+  constructor(seed: number, hard = false, preferred: readonly Hazard[] = HAZARDS) {
+    this.rng = random32(seed);
+    this.hard = hard;
+    this.preferred = preferred;
+  }
+
+  next(): Row {
+    const index = this.count++;
+    const last = this.previous;
+    const intensity = Math.min(1, index / 62 + (this.hard ? .36 : 0));
+    const at = last ? last.at + 49 - intensity * 10 + Math.floor(this.rng() * 8) : 34 + Math.floor(this.rng() * 6);
+    const previousLane = last?.safe ?? 1;
+    const neighbors = LANES.filter(lane => Math.abs(lane - previousLane) <= 1);
+    const safe = neighbors[Math.floor(this.rng() * neighbors.length)];
+    const cells: Row['cells'] = ['open', 'open', 'open'];
+    const actions = ['log', 'gate', 'gap'] as const;
+    if (index > 1 && this.rng() < .34 + intensity * .38) cells[safe] = actions[Math.floor(this.rng() * actions.length)];
+    for (const lane of LANES) {
+      if (lane === safe || this.rng() < .24 - intensity * .15) continue;
+      cells[lane] = this.preferred[Math.floor(this.rng() * this.preferred.length)];
+    }
+    if (last && cells.every((hazard, lane) => hazard === last.cells[lane]) && cells[safe] === 'open') {
+      const other = LANES.find(lane => lane !== safe)!;
+      cells[other] = cells[other] === 'wall' ? 'log' : 'wall';
+    }
+    const zone = index > 0 && index % 5 === 0;
+    const kind: PathKind = ['roof', 'vine', 'cache'][Math.floor(index / 5 + 2) % 3] as PathKind;
+    const side = safe === 1 ? (this.rng() < .5 ? 0 : 2) : safe;
+    const route: Branch | null = zone ? { start: at - 24, end: at + 7, lane: side, kind } : null;
+    if (route) cells[side] = 'open';
+    const items: Item[] = [];
+    for (let i = 0; i < 5; i++) {
+      items.push({ at: at - 22 + i * 2.55, lane: safe, y: .72, kind: 'banana', taken: false });
+    }
+    if (index % 3 === 2) {
+      items.push({ at: at + 5, lane: safe, y: .82, kind: BOOSTS[Math.floor(this.rng() * BOOSTS.length)], taken: false });
+    }
+    if (route) {
+      for (let i = 0; i < 4; i++) {
+        items.push({ at: at - 14 + i * 2.7, lane: side, y: kind === 'vine' ? 3.05 : 1.04, kind: i === 3 ? 'gold' : 'banana', taken: false });
+      }
+    }
+    const row: Row = { at, cells, safe, items, route, checked: false };
+    if (!reachable(row, last).includes(safe)) {
+      throw new Error('Course generated an unreachable witness lane');
+    }
+    this.previous = row;
+    return row;
+  }
+}

@@ -42,6 +42,8 @@ npx cap open android
 
 После установки SDK для отладочной сборки выполни `./gradlew assembleDebug` из каталога `android` или используй Android Studio. На Windows команда называется `gradlew.bat assembleDebug`. Для релизного APK Android Studio потребуется ключ подписи.
 
+Workflow **Android APK** собирает отладочный пакет на GitHub Actions. Файл расположен в разделе **Artifacts** соответствующего прогона.
+
 ## GitHub Pages
 
 В репозитории есть `.github/workflows/pages.yml`. В **Settings → Pages → Source** выбери **GitHub Actions**. Workflow собирает и проверяет клиент при коммитах в `main`. В Vite используются относительные пути, поэтому сборка работает и в подкаталоге репозитория. [Настройка GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
@@ -56,4 +58,3 @@ npx cap open android
 Весь игровой арт, иконка и звук созданы для этой игры. Сторонние шрифты Barlow Condensed и Manrope поставляются под SIL OFL 1.1. Движок Three.js распространяется под MIT. Уведомления приложены в `public/licenses/`.
 
 См. [CHANGELOG](CHANGELOG.md) и [отчёт о тестировании](docs/TESTING.md).
-

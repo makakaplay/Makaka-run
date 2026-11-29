@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#101b13">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="MAKAKA RUN — автономный трёхмерный раннер от MAKAKA PLAY.">
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/pwa-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>MAKAKA RUN — MAKAKA PLAY</title>
+</head>
+<body>
+  <div id="app">
+    <canvas id="world" aria-label="Трёхмерный игровой мир MAKAKA RUN"></canvas>
+    <div id="scrim"></div>
+    <div id="ui"><div class="loading"><img src="./mark.svg" alt=""><strong>MAKAKA RUN</strong><span>Загрузка джунглей</span></div></div>
+    <div id="announce" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

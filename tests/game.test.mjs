@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Course, laneX, reachable, laneHeight } from '../src/course.ts';
+import { Run } from '../src/run.ts';
+import { dailyKey, finishRun, parseSave, freshSave, buySkin } from '../src/save.ts';
+
+test('deterministic course uses the seed and exposes a traversable witness', () => {
+  for (let seed = 0; seed < 1500; seed++) {
+    const a = new Course(seed, true);
+    const b = new Course(seed, true);
+    let last;
+    for (let i = 0; i < 75; i++) {
+      const row = a.next();
+      assert.deepEqual(row, b.next());
+      assert.ok(reachable(row, last).includes(row.safe), `seed ${seed} row ${i}`);
+      last = row;
+    }
+  }
+  assert.notDeepEqual(new Course(123).next(), new Course(124).next());
+});
+
+test('reachable rejects a two-lane crossing with insufficient time', () => {
+  const prev = { at: 10, safe: 0, cells: ['open', 'wall', 'wall'] };
+  assert.deepEqual(reachable({ at: 13, cells: ['wall', 'wall', 'open'] }, prev), []);
+});
+
+test('hardcore witness drives the real movement and collision engine beyond 2 km', () => {
+  for (let seed = 0; seed < 40; seed++) {
+    const run = new Run('hardcore', seed, {});
+    const acted = new Set();
+    while (run.distance < 2200 && !run.over) {
+      const row = run.rows.find(r => r.at > run.distance + 1);
+      if (row && row.at - run.distance < run.speed * .39 && !acted.has(row.at)) {
+        if (run.lane < row.safe) run.input('right');
+        if (run.lane > row.safe) run.input('left');
+        const cell = row.cells[row.safe];
+        if (cell === 'log' || cell === 'gap') run.input('jump');
+        if (cell === 'gate') run.input('slide');
+        acted.add(row.at);
+      }
+      run.tick(1 / 120);
+    }
+    assert.ok(run.distance >= 2200, `seed ${seed} stopped at ${run.distance}`);
+    assert.equal(run.hits, 0, `seed ${seed}`);
+  }
+});
+
+test('jump, air lane change, fast descent, and slide use the same player state', () => {
+  const run = new Run('classic', 5, {});
+  run.input('jump');
+  for (let i = 0; i < 23; i++) run.tick(1 / 120);
+  assert.ok(run.altitude > 1);
+  run.input('right');
+  run.input('slide');
+  for (let i = 0; i < 30; i++) run.tick(1 / 120);
+  assert.equal(run.lane, 2);
+  assert.ok(Math.abs(run.x - laneX(2)) < .15);
+  assert.equal(run.altitude, 0);
+  assert.ok(run.slide > 0);
+});
+
+test('shield survives one impact, relax continues, and Classic gives one paid continue', () => {
+  const wall = { at: 5, cells: ['wall', 'wall', 'wall'], safe: 1, items: [], route: null, checked: false };
+  const hit = (mode, shield) => {
+    const run = new Run(mode, 1, {});
+    run.rows.unshift(structuredClone(wall));
+    if (shield) run.effects.shield = 10;
+    for (let i = 0; i < 80 && !run.over; i++) run.tick(1 / 120);
+    return run;
+  };
+  assert.equal(hit('classic', true).hits, 0);
+  assert.equal(hit('relax', false).over, false);
+  const classic = hit('classic', false);
+  assert.equal(classic.over, true);
+  assert.equal(classic.continueRun(), true);
+  assert.equal(classic.continueRun(), false);
+});
+
+test('route heights ease into and out of a side path', () => {
+  const section = { start: 10, end: 40, lane: 2, kind: 'roof' };
+  assert.equal(laneHeight(10, laneX(2), [section]), 0);
+  assert.ok(laneHeight(22, laneX(2), [section]) > 1);
+  assert.equal(laneHeight(22, laneX(1), [section]), 0);
+  assert.equal(laneHeight(40, laneX(2), [section]), 0);
+});
+
+test('Time Attack ends at 120 seconds and Daily seed is stable across time zones', () => {
+  const run = new Run('time', 3, {});
+  for (let i = 0; i < 120 * 120; i++) {
+    run.invulnerable = 1;
+    run.tick(1 / 120);
+  }
+  assert.equal(run.reason, 'time');
+  assert.equal(run.elapsed, 120);
+  assert.equal(dailyKey(new Date('2026-11-29T23:50:00Z')), '2026-11-29');
+});
+
+test('15-minute Relax run recycles route state and survives repeat collisions', () => {
+  const run = new Run('relax', 987654321, {});
+  for (let i = 0; i < 900 * 120; i++) {
+    run.tick(1 / 120);
+    run.events.length = 0;
+    assert.ok(run.rows.length < 10);
+    assert.ok(run.routes.length < 5);
+  }
+  assert.ok(run.distance > 15000);
+  assert.ok(run.hits > 20);
+  assert.equal(run.over, false);
+});
+
+test('saves restore records by mode, migrate legacy data and reject unsupported schema', () => {
+  const save = freshSave();
+  finishRun(save, {mode: 'daily', score: 230, bananas: 55, distance: 190, tricks: 2, gold: 1, world: 'jungle', day: '2026-11-29', completed: true});
+  const restored = parseSave(JSON.stringify(save));
+  assert.equal(restored.records.daily, 230);
+  assert.equal(restored.dailyRecords['2026-11-29'], 230);
+  assert.equal(restored.records.classic, 0);
+  assert.equal(restored.wallet, 55);
+  assert.equal(parseSave('{"version":1,"bananas":88}').wallet, 88);
+  assert.throws(() => parseSave('{"version":999}'));
+  assert.throws(() => parseSave('{"version":2,"wallet":"free"}'));
+});
+
+test('purchases spend a balance once and cannot equip locked items', () => {
+  const save = freshSave();
+  assert.equal(buySkin(save, 'ninja'), false);
+  save.wallet = 10000;
+  assert.equal(buySkin(save, 'ninja'), true);
+  const remaining = save.wallet;
+  assert.equal(buySkin(save, 'ninja'), true);
+  assert.equal(save.wallet, remaining);
+  assert.equal(save.skin, 'ninja');
+});
