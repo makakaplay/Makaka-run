@@ -42,13 +42,13 @@ export const SKINS = [
 export type Skin = typeof SKINS[number];
 
 export const POWERS: Record<Boost, { name: string; desc: string; tint: string; icon: string; time: number }> = {
-  magnet: {name:'Banana Magnet',desc:'Притягивает бананы со всех полос',tint:'#77e7ee',icon:'magnet',time:8},
-  rush: {name:'Banana Rush',desc:'Ускоряет и защищает от препятствий',tint:'#ffa35c',icon:'bolt',time:6},
-  shield: {name:'Golden Shield',desc:'Поглощает одно столкновение',tint:'#ffd454',icon:'shield',time:15},
-  spring: {name:'Super Jump',desc:'Увеличивает высоту прыжка',tint:'#9de98a',icon:'up',time:10},
-  double: {name:'Double Score',desc:'Удваивает начисляемые очки',tint:'#cf99f4',icon:'star',time:10},
-  wings: {name:'Jungle Wings',desc:'Поднимает над препятствиями',tint:'#7abff3',icon:'wing',time:7},
-  fever: {name:'Banana Fever',desc:'Утраивает ценность бананов',tint:'#ffc259',icon:'banana',time:9},
+  magnet: {name:'Магнит',desc:'Притягивает бананы со всех полос',tint:'#77e7ee',icon:'magnet',time:8},
+  rush: {name:'Рывок',desc:'Ускоряет и защищает от препятствий',tint:'#ffa35c',icon:'bolt',time:6},
+  shield: {name:'Щит',desc:'Поглощает одно столкновение',tint:'#ffd454',icon:'shield',time:15},
+  spring: {name:'Суперпрыжок',desc:'Увеличивает высоту прыжка',tint:'#9de98a',icon:'up',time:10},
+  double: {name:'×2 очки',desc:'Удваивает начисляемые очки',tint:'#cf99f4',icon:'double',time:10},
+  wings: {name:'Джетпак',desc:'Поднимает над препятствиями',tint:'#7abff3',icon:'jetpack',time:7},
+  fever: {name:'×3 бананы',desc:'Утраивает ценность бананов',tint:'#ffc259',icon:'banana',time:9},
 };
 
 export const ADVENTURES = [

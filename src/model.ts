@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { Skin } from './content.ts';
 
-export type Pose = 'idle' | 'run' | 'rush' | 'jump' | 'land' | 'slide' | 'stumble' | 'crash' | 'swing' | 'parkour' | 'record' | 'lose';
+export type Pose = 'idle' | 'run' | 'rush' | 'jump' | 'land' | 'slide' | 'stumble' | 'crash' | 'swing' | 'parkour' | 'flight' | 'record' | 'lose';
 
 export const common = {
   ball: new T.SphereGeometry(1, 18, 13),
@@ -131,6 +131,8 @@ export class Macaque {
   private readonly tailAttribute: T.BufferAttribute;
   private readonly tailPoints = new Float32Array(23 * 8 * 3);
   private readonly tailBase = group(this.body, 0, -.36, -.26);
+  private readonly jetpack = group(this.body,0,.12,-.35);
+  private readonly exhaust: T.Mesh[] = [];
   private readonly costume = group(this.head);
   private readonly cloth = group(this.body, 0, .47, 0);
   private readonly furMeshes: T.Mesh[] = [];
@@ -140,6 +142,17 @@ export class Macaque {
   private elapsed = 0;
 
   constructor(skin: Skin) {
+    mesh(this.jetpack,common.box,paint(0x263957,.05,.35),0,0,.02,.52,.57,.24);
+    for(const side of [-1,1]){
+      const x=side*.24;
+      mesh(this.jetpack,common.tube,paint(0x84bced,.12,.42),x,-.02,-.16,.12,.52,.12);
+      mesh(this.jetpack,common.ball,paint(0xc9efff,.20,.28),x,.235,-.16,.105,.095,.105);
+      mesh(this.jetpack,common.tube,paint(0x34415a),x,-.27,-.16,.14,.13,.14);
+      const flame=mesh(this.jetpack,common.cone,new T.MeshBasicMaterial({color:0x6be7ff}),x,-.56,-.16,.105,.51,.105);
+      flame.rotation.z=Math.PI;
+      this.exhaust.push(flame);
+    }
+    this.jetpack.visible=false;
     const fur = paint(skin.fur);
     const shade = paint(new T.Color(skin.fur).multiplyScalar(.72).getHex());
     const furPart = (parent: T.Object3D, geometry: T.BufferGeometry, x: number,y: number,z: number,sx: number,sy: number,sz: number, dark = false) => {
@@ -269,18 +282,25 @@ export class Macaque {
     const t = this.elapsed;
     const phase = t * 15;
     const running = pose === 'run' || pose === 'rush' || pose === 'stumble' || pose === 'parkour';
+    const flight = pose === 'flight';
     const airborne = pose === 'jump' || pose === 'swing';
     const slide = pose === 'slide';
     const crash = pose === 'crash' || pose === 'lose';
     const record = pose === 'record';
     const blend = 1 - Math.exp(-15*dt);
     const lerp = T.MathUtils.lerp;
-    const bodyY = slide ? .61 : crash ? .72 : pose === 'land' ? .91 : running ? 1 + Math.abs(Math.cos(phase))*.12 : 1.03+Math.sin(t*3)*.031;
+    const bodyY = flight ? .74 : slide ? .61 : crash ? .72 : pose === 'land' ? .91 : running ? 1 + Math.abs(Math.cos(phase))*.12 : 1.03+Math.sin(t*3)*.031;
     this.rig.position.y = lerp(this.rig.position.y,bodyY,blend);
-    this.body.rotation.x = lerp(this.body.rotation.x,slide ? -.83 : crash ? .72 : pose === 'stumble' ? .44 : running ? .27 : airborne ? -.17 : -.035,blend);
-    this.rig.rotation.z = lerp(this.rig.rotation.z,-lean*.18 + (crash ? -.32 : 0),blend);
+    this.rig.rotation.x = lerp(this.rig.rotation.x,flight ? 1.20+Math.sin(t*6)*.035 : 0,blend);
+    this.body.rotation.x = lerp(this.body.rotation.x,flight ? .08 : slide ? -.83 : crash ? .72 : pose === 'stumble' ? .44 : running ? .27 : airborne ? -.17 : -.035,blend);
+    this.rig.rotation.z = lerp(this.rig.rotation.z,-lean*(flight?.33:.18) + (crash ? -.32 : 0),blend);
+    this.jetpack.visible=flight;
+    if(flight) this.exhaust.forEach((flame,i)=>{
+      flame.scale.y=.55+Math.sin(t*33+i)*.11;
+      flame.position.y=-.32-flame.scale.y*.46;
+    });
     this.body.rotation.y = lerp(this.body.rotation.y,running ? Math.sin(phase)*.14 : Math.sin(t*2)*.065,blend);
-    this.head.rotation.x = lerp(this.head.rotation.x, slide ? .22 : airborne ? -.13 : .018 + Math.sin(t * 3.4)*.06,blend);
+    this.head.rotation.x = lerp(this.head.rotation.x,flight ? -.76 : slide ? .22 : airborne ? -.13 : .018 + Math.sin(t * 3.4)*.06,blend);
     this.head.rotation.y = lerp(this.head.rotation.y, running ? -this.body.rotation.y*.46 : Math.sin(t*1.55)*.18,blend);
     this.head.rotation.z = lerp(this.head.rotation.z,record ? Math.sin(t*8)*.2 : Math.sin(t*1.9)*.06,blend);
     this.cloth.rotation.x = -.05 + Math.sin(t*(running?16:3))*(running?.16:.055);
@@ -289,12 +309,12 @@ export class Macaque {
       const stride = Math.sin(phase + i*Math.PI);
       const wave = Math.sin(t*10+i);
       this.upperArms[i].rotation.x = lerp(this.upperArms[i].rotation.x,
-        record ? -2.45+wave*.37 : pose === 'swing' ? -2.54 : airborne ? -1.12 : slide ? -.62 : running ? stride*.96 : -.14,blend);
-      this.upperArms[i].rotation.z = lerp(this.upperArms[i].rotation.z,side*(record ? .56 : airborne ? .67 : slide ? .60 : .23),blend);
+        flight ? -2.07+wave*.09 : record ? -2.45+wave*.37 : pose === 'swing' ? -2.54 : airborne ? -1.12 : slide ? -.62 : running ? stride*.96 : -.14,blend);
+      this.upperArms[i].rotation.z = lerp(this.upperArms[i].rotation.z,side*(flight ? .42 : record ? .56 : airborne ? .67 : slide ? .60 : .23),blend);
       this.forearms[i].rotation.x = lerp(this.forearms[i].rotation.x, running ? -.89-Math.max(0,-stride)*.43 : airborne ? -.78 : -.29,blend);
       this.thighs[i].rotation.x = lerp(this.thighs[i].rotation.x,
-        slide ? -1.25+side*.25 : airborne ? -.91+side*.26 : running ? stride*1.04 : side*.06,blend);
-      this.calves[i].rotation.x = lerp(this.calves[i].rotation.x, slide ? .35 : airborne ? .96 : running ? Math.max(.08,.36-stride*.69) : .16,blend);
+        flight ? .17+wave*.1 : slide ? -1.25+side*.25 : airborne ? -.91+side*.26 : running ? stride*1.04 : side*.06,blend);
+      this.calves[i].rotation.x = lerp(this.calves[i].rotation.x,flight ? .48+wave*.15 : slide ? .35 : airborne ? .96 : running ? Math.max(.08,.36-stride*.69) : .16,blend);
       const blink = t%4.3;
       this.eyes[i].scale.y = Math.max(.12, 1 - Math.max(0, 1-Math.abs(blink-.12)/.12)*.91);
       this.brows[i].position.y = .224 + (record ? .04 : 0) + Math.sin(t*2.1+i)*.018;

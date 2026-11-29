@@ -84,6 +84,8 @@ h1 .period{display:inline;color:var(--gold)}
 #objective{margin-top:8px;color:var(--cream);font-size:17px;font-weight:900;text-shadow:0 3px 6px #071509}
 .hud-effects{position:absolute;top:calc(var(--top) + 124px);left:var(--left);display:flex;flex-wrap:wrap;gap:6px;max-width:170px}
 .effect{display:flex;align-items:center;gap:6px;color:var(--effect);background:#12211bd9;border:1px solid color-mix(in srgb,var(--effect) 45%,transparent);padding:6px 8px;border-radius:9px;font-size:12px}
+.effect span,.effect b{white-space:nowrap}
+.effect span{font-weight:800}
 .run-prompt{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 51px);white-space:nowrap;background:#17271ccd;border:1px solid var(--line);border-radius:999px;padding:9px 16px;color:#e3ebbf;font-size:12px;font-weight:900}
 .run-prompt:empty{display:none}
 .hud-bottom{position:absolute;inset:auto var(--right) var(--bottom) var(--left);display:grid;grid-template-columns:1fr 2fr 1fr;font-size:12px;color:#f0f6ca;text-shadow:0 2px 6px #071106;font-weight:900}

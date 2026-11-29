@@ -7,6 +7,9 @@ export type Move = 'left' | 'right' | 'jump' | 'slide';
 export type RunEvent = 'banana' | 'gold' | 'boost' | 'jump' | 'land' | 'slide' | 'trick' | 'hit' | 'chase' | 'record' | 'vine' | 'win';
 export type EndReason = 'crash' | 'time' | 'win';
 export type Objective = { distance: number; gold: number };
+const PACE = {
+  classic:[14,29], relax:[12,22], hardcore:[19,33], time:[14,29], adventure:[14,29], daily:[16,29],
+} as const;
 
 export class Run {
   readonly course: Course;
@@ -51,6 +54,7 @@ export class Run {
 
   constructor(mode: Mode, seed: number, upgrades: Partial<Record<Boost, number>>, hazards?: readonly Hazard[], objective?: Objective) {
     this.mode = mode;
+    this.speed = PACE[mode][0];
     this.upgrades = upgrades;
     this.objective = objective;
     this.course = new Course(seed, mode === 'hardcore' || mode === 'daily', hazards);
@@ -58,7 +62,7 @@ export class Run {
   }
 
   get ground() { return laneHeight(this.distance, this.x, this.routes); }
-  get height() { return this.ground + Math.max(this.altitude, this.effects.wings ? 3.65 : 0); }
+  get height() { return this.ground + this.altitude; }
   get onDeck() { return !!this.standing; }
   get airborne() { return this.altitude > 0 && !this.standing; }
   get shadowHeight() { return this.standing ? this.height : this.ground; }
@@ -70,6 +74,8 @@ export class Run {
       const direction = move === 'left' ? -1 : 1;
       if (this.shiftCooldown <= 0) this.shift(direction);
       else this.pendingLane = direction;
+    } else if (this.effects.wings) {
+      return;
     } else if (move === 'jump') {
       this.jumpBuffer = .16;
     } else if (this.airborne && this.altitude > .05) {
@@ -199,6 +205,17 @@ export class Run {
   }
 
   private resolveDeck(dt:number) {
+    if(this.effects.wings){
+      this.standing=undefined;
+      this.deckContact=undefined;
+      this.slide=0;
+      this.swing=0;
+      this.jumpBuffer=0;
+      this.slideOnLand=false;
+      this.velocity=0;
+      this.altitude+=(3.65-this.altitude)*(1-Math.exp(-9*dt));
+      return;
+    }
     let deck:Deck|undefined;
     search: for (const row of this.rows) {
       if (!row.decks || this.distance < row.at - 3 || this.distance > row.at + 12) continue;
@@ -255,12 +272,14 @@ export class Run {
       const remaining = this.effects[boost];
       if (remaining === undefined) continue;
       if (remaining > dt) this.effects[boost] = remaining - dt;
-      else delete this.effects[boost];
+      else {
+        delete this.effects[boost];
+        if(boost==='wings') this.invulnerable=Math.max(this.invulnerable,.95);
+      }
     }
 
-    const initial = this.mode === 'hardcore' ? 19 : this.mode === 'relax' ? 12 : this.mode === 'daily' ? 16 : 14;
-    const ceiling = this.mode === 'hardcore' ? 33 : this.mode === 'relax' ? 22 : 29;
-    const pace = Math.min(ceiling, initial + Math.sqrt(this.distance) * .27);
+    const [initial, limit] = PACE[this.mode];
+    const pace = initial + (limit - initial) * this.elapsed / (this.elapsed + 52);
     const target = (pace + (this.effects.rush ? 4.8 : 0)) * (this.stumble ? .62 : 1);
     this.speed += (target - this.speed) * (1 - Math.exp(-4.5 * dt));
     this.distance += this.speed * dt;

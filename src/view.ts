@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { DECKS, laneHeight, laneX, random32 } from './course.ts';
-import type { Branch, Deck, Hazard, Row } from './course.ts';
+import type { Boost, Branch, Deck, Hazard, Row } from './course.ts';
 import { POWERS, SKINS, WORLDS } from './content.ts';
 import type { Skin, WorldId } from './content.ts';
 import { bananaGeometry, bananaMaterial, common, group, Macaque, mesh, paint } from './model.ts';
@@ -8,6 +8,7 @@ import type { Pose } from './model.ts';
 import { buildChunk, CHUNK_SIZE, stage, syncFloor } from './scenery.ts';
 import type { Run, RunEvent } from './run.ts';
 import type { Settings } from './save.ts';
+import { icon } from './icons.ts';
 
 const MENU_RADIUS = 7;
 const FAR_TRACK = 130;
@@ -17,6 +18,23 @@ const SUN_DIRECTIONS = [
 const boostMaterial = Object.fromEntries(Object.entries(POWERS).map(([id,power]) =>
   [id,paint(Number('0x'+power.tint.slice(1)),.57,.18)]));
 const particlesMax = 170;
+const boostBadges = new Map<Boost,T.SpriteMaterial>();
+
+function boostBadge(id:Boost) {
+  const cached=boostBadges.get(id);
+  if(cached) return cached;
+  const power=POWERS[id];
+  const symbol=icon(power.icon,60).replace('viewBox=', 'x="10" y="12" viewBox=').replaceAll('currentColor',power.tint);
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 88" width="620" height="176">
+    <rect x="4" y="4" width="302" height="80" rx="19" fill="#101921" stroke="${power.tint}" stroke-width="5"/>
+    ${symbol}<text x="80" y="55" font-size="29" font-weight="bold" fill="#fffdfa" font-family="Arial,sans-serif">${power.name}</text>
+  </svg>`;
+  const map=new T.TextureLoader().load('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));
+  map.colorSpace=T.SRGBColorSpace;
+  const material=new T.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false});
+  boostBadges.set(id,material);
+  return material;
+}
 
 function deckModel(kind:Deck['kind'], id:WorldId) {
   const root=new T.Group();
@@ -405,8 +423,11 @@ export class View {
         mesh(node,bananaGeometry,bananaMaterial,0,0,0,size,size,size);
         if(item.kind==='gold') mesh(node,common.ring,paint(0xffd461,.68),0,0,0,.49,.49,.49);
       } else {
-        mesh(node,common.stone,boostMaterial[item.kind],0,0,0,.32,.37,.32);
-        mesh(node,common.ring,boostMaterial[item.kind],0,0,0,.45,.45,.40).rotation.x=Math.PI/3;
+        mesh(node,common.stone,boostMaterial[item.kind],0,-.10,0,.27,.32,.27);
+        const badge=new T.Sprite(boostBadge(item.kind));
+        badge.position.y=.46;
+        badge.scale.set(2.3,.66,1);
+        node.add(badge);
       }
       return node;
     });
@@ -537,10 +558,10 @@ export class View {
       this.modelY=T.MathUtils.lerp(this.modelY,run.height,1-Math.exp(-17*dt));
       const hero=this.mascot.root;
       hero.scale.setScalar(1);
-      hero.position.set(run.x,this.modelY,0);
+      hero.position.set(run.x,this.modelY+(run.effects.wings ? Math.sin(this.time*6)*.071 : 0),0);
       hero.rotation.set(0,Math.PI+shift*.135,0);
       this.land=Math.max(0,this.land-dt); this.trick=Math.max(0,this.trick-dt);
-      const pose=run.over?'crash':run.swing?'swing':run.slide?'slide':run.airborne||run.effects.wings?'jump':
+      const pose=run.over?'crash':run.effects.wings?'flight':run.swing?'swing':run.slide?'slide':run.airborne?'jump':
         run.stumble?'stumble':this.land?'land':this.trick||run.onDeck||run.ground>.7?'parkour':run.effects.rush?'rush':'run';
       this.mascot.animate(pose,dt,shift);
       this.shadow.position.set(run.x,run.shadowHeight+.028,0);

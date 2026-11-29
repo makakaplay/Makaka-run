@@ -79,7 +79,7 @@ export function syncHud(run:Run, showFps:boolean, fps:number) {
   put('prompt',run.chase>0?'ПРЕСЛЕДОВАТЕЛЬ БЛИЗКО':run.onDeck?'ПАРКУР · ПРЫЖОК ДАЛЬШЕ':vine?'ЛИАНА · ПРЫЖОК':run.elapsed<5?'Стрелки, WASD или свайпы':'');
   const effects=Object.entries(run.effects).map(([id,time])=>{
     const power=POWERS[id as keyof typeof POWERS];
-    return `<span class="effect" style="--effect:${power.tint}" title="${power.name}">${icon(power.icon,19)} <b>${Math.ceil(time)} с</b></span>`;
+    return `<span class="effect" style="--effect:${power.tint}" title="${power.desc}">${icon(power.icon,19)} <span>${power.name}</span> <b>${Math.ceil(time)} с</b></span>`;
   }).join('');
   const effectsNode=document.getElementById('run-effects');
   if(effectsNode&&effectsNode.dataset.html!==effects){effectsNode.dataset.html=effects;effectsNode.innerHTML=effects;}

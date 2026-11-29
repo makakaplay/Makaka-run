@@ -145,7 +145,7 @@ export class Course {
       if(index>0) row.decks.push({at:at+8.6,lane:sides.find(side=>side!==lane)!,kind:index%2?'crate':'terrace'});
       for (const deck of row.decks) {
         for(const shift of [-1.2, .4, 1.7]) {
-          items.push({ at:deck.at+shift, lane, y:DECKS[deck.kind].height+.62, kind:'banana', taken:false });
+          items.push({ at:deck.at+shift, lane:deck.lane, y:DECKS[deck.kind].height+.62, kind:'banana', taken:false });
         }
       }
     }

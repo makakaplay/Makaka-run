@@ -4,6 +4,35 @@ import { Course, laneX, reachable, laneHeight, requiredMove } from '../src/cours
 import { Run } from '../src/run.ts';
 import { dailyKey, finishRun, parseSave, freshSave, buySkin } from '../src/save.ts';
 
+test('base speed increases from the first tick and keeps increasing in long runs', () => {
+  for(const mode of ['classic','hardcore','relax','daily']){
+    const run=new Run(mode, 42, {});
+    assert.equal(run.speed, {classic:14,hardcore:19,relax:12,daily:16}[mode]);
+    for(let i=0;i<60*120;i++){
+      const previous=run.speed;
+      run.invulnerable=1;
+      delete run.effects.rush;
+      run.tick(1/120);
+      assert.ok(run.speed>previous, mode);
+      run.events.length=0;
+    }
+    assert.ok(run.speed<34);
+  }
+});
+
+test('jetpack rises smoothly then falls under gravity when the charge expires', () => {
+  const run=new Run('classic', 42, {});
+  run.effects.wings=1;
+  run.tick(1/120);
+  assert.ok(run.height>0&&run.height<.5);
+  for(let i=0;i<120;i++) run.tick(1/120);
+  assert.ok(!run.effects.wings);
+  assert.ok(run.height>3);
+  assert.ok(run.invulnerable>.5);
+  for(let i=0;i<75;i++) run.tick(1/120);
+  assert.equal(run.height,0);
+});
+
 test('deterministic course uses the seed and exposes a traversable witness', () => {
   for (let seed = 0; seed < 1500; seed++) {
     const a = new Course(seed, true);

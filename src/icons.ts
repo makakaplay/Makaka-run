@@ -15,6 +15,8 @@ const paths: Record<string,string> = {
   snow:'<path d="M12 2v20m-9-15 18 10M3 17 21 7m-12-2 3 3 3-3m-6 14 3-3 3 3M4.8 10l4-.9-.8-4m8 14-.8-4 4-.9m-14.4 1.8 4 .9-.8 4m8-14-.8 4 4 .9"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/>',
   magnet:'<path d="M5 13V6h4v7a3 3 0 0 0 6 0V6h4v7a7 7 0 0 1-14 0Zm0-4h4m6 0h4"/>',
+  double:'<path d="m3 9 6 6m0-6-6 6m9-6a3 3 0 1 1 5 2l-4 4v1h7"/>',
+  jetpack:'<path d="M9 14V6l3-3 3 3v8l-3 2-3-2ZM6 9H4v7h3m11-7h2v7h-3M10 19l2 2 2-2"/>',
   shield:'<path d="M12 3 4.5 6v5.4c0 4.2 3.4 7.8 7.5 9.6 4.1-1.8 7.5-5.4 7.5-9.6V6L12 3Z"/><path d="m9 12 2 2 4-4"/>',
   up:'<path d="M12 20V5m-6 6 6-6 6 6"/>',
   down:'<path d="M12 4v15m-6-6 6 6 6-6"/>',
