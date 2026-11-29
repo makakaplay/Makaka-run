@@ -130,6 +130,8 @@ try {
       assert.ok(launch.y >= 0 && launch.y + launch.height <= height);
       await mobile.screenshot({path:'test-results/'+name+'.png'});
       if(name==='phone-portrait'){
+        await action(mobile,'modes').tap();
+        await action(mobile,'mode:relax').tap();
         await action(mobile,'play').tap();
         const session=await touch.newCDPSession(mobile);
         for (const [dx,dy] of [[90,0],[0,-85],[-90,0],[0,85]]) {
@@ -152,3 +154,4 @@ try {
 } finally {
   await browser.close();
 }
+
