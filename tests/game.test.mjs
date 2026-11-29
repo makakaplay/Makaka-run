@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Course, laneX, reachable, laneHeight } from '../src/course.ts';
+import { Course, laneX, reachable, laneHeight, requiredMove } from '../src/course.ts';
 import { Run } from '../src/run.ts';
 import { dailyKey, finishRun, parseSave, freshSave, buySkin } from '../src/save.ts';
 
@@ -24,6 +24,20 @@ test('reachable rejects a two-lane crossing with insufficient time', () => {
   assert.deepEqual(reachable({ at: 13, cells: ['wall', 'wall', 'open'] }, prev), []);
 });
 
+test('the first kilometre includes denser encounters and all three new obstacle types', () => {
+  const kinds = new Set();
+  let obstacles = 0;
+  for (let seed=0;seed<16;seed++){
+    const course=new Course(seed);
+    for(let row=course.next();row.at<1000;row=course.next()){
+      row.cells.filter(cell=>cell!=='open').forEach(cell=>kinds.add(cell));
+      obstacles+=row.cells.filter(cell=>cell!=='open').length+(row.decks?.length??0);
+    }
+  }
+  assert.ok(obstacles/16>=75);
+  for(const kind of ['barrel','beam','pillar']) assert.ok(kinds.has(kind),kind);
+});
+
 test('hardcore witness drives the real movement and collision engine beyond 2 km', () => {
   for (let seed = 0; seed < 40; seed++) {
     const run = new Run('hardcore', seed, {});
@@ -34,8 +48,8 @@ test('hardcore witness drives the real movement and collision engine beyond 2 km
         if (run.lane < row.safe) run.input('right');
         if (run.lane > row.safe) run.input('left');
         const cell = row.cells[row.safe];
-        if (cell === 'log' || cell === 'gap') run.input('jump');
-        if (cell === 'gate') run.input('slide');
+        const move=requiredMove(cell);
+        if(move==='jump'||move==='slide') run.input(move);
         acted.add(row.at);
       }
       run.tick(1 / 120);

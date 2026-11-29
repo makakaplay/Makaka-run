@@ -1,5 +1,5 @@
 export type Lane = 0 | 1 | 2;
-export type Hazard = 'open' | 'wall' | 'log' | 'gate' | 'gap';
+export type Hazard = 'open' | 'wall' | 'log' | 'gate' | 'gap' | 'barrel' | 'beam' | 'pillar';
 export type Boost = 'magnet' | 'rush' | 'shield' | 'spring' | 'double' | 'wings' | 'fever';
 export type PathKind = 'roof' | 'vine' | 'cache';
 export type Branch = { start: number; end: number; lane: Lane; kind: PathKind };
@@ -58,10 +58,19 @@ export function laneHeight(at: number, x: number, routes: readonly Branch[]) {
 }
 
 type CheckRow = Pick<Row, 'at' | 'cells'>;
+export function requiredMove(hazard:Hazard) {
+  switch(hazard){
+    case 'open': return 'none';
+    case 'wall': case 'pillar': return 'avoid';
+    case 'gate': case 'beam': return 'slide';
+    case 'gap': case 'log': case 'barrel': return 'jump';
+  }
+}
+
 export function reachable(row: CheckRow, previous?: CheckRow & Pick<Row, 'safe'>) {
   return LANES.filter(lane => {
     const hazard = row.cells[lane];
-    if (hazard === 'wall') return false;
+    if (requiredMove(hazard) === 'avoid') return false;
     const time = previous ? (row.at - previous.at) / MAX_SPEED : row.at / MAX_SPEED;
     const entry = previous?.safe ?? 1;
     const reaction = .23 + .20 * Math.abs(entry - lane);
@@ -90,16 +99,20 @@ export class Course {
     const index = this.count++;
     const last = this.previous;
     const intensity = Math.min(1, index / 62 + (this.hard ? .36 : 0));
-    const at = last ? last.at + 49 - intensity * 10 + Math.floor(this.rng() * 8) : 34 + Math.floor(this.rng() * 6);
+    // Leave more distance after a jump so Super Jump can land before the next input.
+    const recovery = last && requiredMove(last.cells[last.safe]) === 'jump' ? 4 : 0;
+    const at = last ? last.at + 36 - intensity * 2 + recovery + Math.floor(this.rng() * 4) : 34 + Math.floor(this.rng() * 6);
     const previousLane = last?.safe ?? 1;
     const neighbors = LANES.filter(lane => Math.abs(lane - previousLane) <= 1);
     const safe = neighbors[Math.floor(this.rng() * neighbors.length)];
     const cells: Row['cells'] = ['open', 'open', 'open'];
-    const actions = ['log', 'gate', 'gap'] as const;
-    if (index > 1 && this.rng() < .34 + intensity * .38) cells[safe] = actions[Math.floor(this.rng() * actions.length)];
+    const actions = ['log', 'gate', 'gap', 'barrel', 'beam'] as const;
+    const extra = ['barrel', 'beam', 'pillar'] as const;
+    if (index > 1 && this.rng() < .46 + intensity * .35) cells[safe] = actions[Math.floor(this.rng() * actions.length)];
     for (const lane of LANES) {
-      if (lane === safe || this.rng() < .24 - intensity * .15) continue;
-      cells[lane] = this.preferred[Math.floor(this.rng() * this.preferred.length)];
+      if (lane === safe || this.rng() < .054 - intensity * .032) continue;
+      const pool = index > 1 && this.rng() < .43 ? extra : this.preferred;
+      cells[lane] = pool[Math.floor(this.rng() * pool.length)];
     }
     if (last && cells.every((hazard, lane) => hazard === last.cells[lane]) && cells[safe] === 'open') {
       const other = LANES.find(lane => lane !== safe)!;
@@ -123,7 +136,7 @@ export class Course {
       }
     }
     const row: Row = { at, cells, safe, items, route, checked: false };
-    if (!route && index % 3 !== 1) {
+    if (!route && index % 6 !== 5) {
       const sides = LANES.filter(lane => lane !== safe);
       const lane = sides[index % sides.length];
       cells[lane] = 'open';

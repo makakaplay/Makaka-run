@@ -58,6 +58,31 @@ function hazardModel(type: Hazard,id: WorldId) {
   const mark = paint(id==='neon'?0x82ece7:0xfda850,.32);
   const dark = paint(theme.ground);
   const surface = paint(id==='jungle'?0x806743:id==='frost'?0x9ac3dd:id==='city'?0xa47666:id==='egypt'?0xc1955a:id==='neon'?0x4e4166:0x685354);
+  if(type==='barrel'){
+    for(const x of [-.53,.53]){
+      mesh(model,common.disc,surface,x,.35,0,.43,.70,.43);
+      mesh(model,common.disc,tint,x,.703,0,.40,.045,.40);
+      for(const y of [.15,.54]) mesh(model,common.disc,dark,x,y,0,.444,.083,.444);
+      mesh(model,common.box,mark,x,.35,.43,.32,.15,.04);
+    }
+  }
+  if(type==='beam'){
+    for(const x of [-1.13,1.13]){
+      mesh(model,common.box,dark,x,1.14,0,.15,2.27,.37);
+      mesh(model,common.stone,tint,x,2.25,0,.21,.23,.29);
+    }
+    mesh(model,common.box,surface,0,1.65,0,2.42,.39,.56);
+    for(const x of [-.74,0,.74]){
+      mesh(model,common.box,mark,x,1.62,.29,.31,.072,.042).rotation.z=-.42;
+      mesh(model,common.box,mark,x,1.62,.29,.31,.072,.042).rotation.z=.42;
+    }
+  }
+  if(type==='pillar'){
+    mesh(model,common.box,dark,0,.17,0,2.12,.32,1.3);
+    mesh(model,common.box,surface,0,1.25,0,1.94,2.14,1.13);
+    mesh(model,common.box,tint,0,2.32,0,2.09,.2,1.27);
+    for(const x of [-.59,0,.59]) mesh(model,common.box,mark,x,1.18,.58,.21,.21,.046).rotation.z=Math.PI/4;
+  }
   if(type==='wall') {
     if (id==='city'||id==='neon') {
       mesh(model,common.box,surface,0,1.04,0,2.10,1.84,2.25);

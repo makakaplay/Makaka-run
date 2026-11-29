@@ -154,15 +154,16 @@ export class Run {
     const above = Math.max(this.altitude, this.effects.wings ? 3.65 : 0);
     switch (hazard) {
       case 'open': break;
-      case 'wall':
+      case 'wall': case 'pillar':
         if (above < 2.45) this.hit(hazard, true);
         else this.trick();
         break;
-      case 'gate':
+      case 'gate': case 'beam':
         if (above < 2.75 && (this.slide <= 0 || above > .14)) this.hit(hazard, false);
         else this.trick();
         break;
       case 'log':
+      case 'barrel':
       case 'gap':
         if (above < (hazard === 'gap' ? .5 : .71)) this.hit(hazard, false);
         else this.trick();
