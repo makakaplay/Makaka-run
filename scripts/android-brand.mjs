@@ -13,7 +13,6 @@ const paths = [...svg.matchAll(/<path\s+([^>]+)\/>/g)].map(([, attrs]) => {
 });
 const vector = [
   '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="80dp" android:height="80dp" android:viewportWidth="80" android:viewportHeight="80">',
-  '<path android:fillColor="#dbf177" android:pathData="M23,0H57Q80,0 80,23V57Q80,80 57,80H23Q0,80 0,57V23Q0,0 23,0Z"/>',
   ...paths,
   '</vector>',
 ].join('\n');
